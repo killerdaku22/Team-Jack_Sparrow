@@ -3,17 +3,25 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
 
+# Normalize PostgreSQL URLs to explicitly use psycopg2-binary (SQLAlchemy 2.1+
+# defaults bare postgresql:// to psycopg v3, which is not installed).
+database_url = settings.DATABASE_URL
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql+psycopg2://", 1)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
 # PostgreSQL (Supabase) — bounded connect timeout
 # SQLite fallback for local dev
-if settings.DATABASE_URL.startswith("sqlite"):
+if database_url.startswith("sqlite"):
     engine = create_engine(
-        settings.DATABASE_URL,
+        database_url,
         connect_args={"check_same_thread": False},
         pool_pre_ping=True,
     )
 else:
     engine = create_engine(
-        settings.DATABASE_URL,
+        database_url,
         connect_args={"connect_timeout": 5},
         pool_pre_ping=True,       # Verify connections are alive before use
         pool_size=5,              # Connection pool size
