@@ -42,7 +42,7 @@ def _compute_stability_index(db: Session) -> float:
             score = max(50.0, min(100.0, 100.0 - cv))
             return round(score, 1)
     except Exception:
-        pass
+        db.rollback()
     return _SEED_BENCHMARKS["supply_demand_stability_index"]
 
 
@@ -94,7 +94,7 @@ def get_ministry_macro_analytics(db: Session = Depends(get_db)):
                     LogisticsTrip.destination_name.ilike(f"%{state}%")
                 ).count()
         except Exception:
-            pass
+            db.rollback()
         active_routes = max(trip_count, 0)
 
         # Compute price variance reduction from MandiPriceRecord for this corridor
@@ -113,7 +113,7 @@ def get_ministry_macro_analytics(db: Session = Depends(get_db)):
                     pv_reduction = f"{int(reduction)}%"
                     break
         except Exception:
-            pass
+            db.rollback()
 
         regional_breakdown.append({
             "region": corridor["region"],

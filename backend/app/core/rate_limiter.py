@@ -1,3 +1,4 @@
+import threading
 import time
 from collections import defaultdict
 from typing import Dict, List
@@ -12,6 +13,7 @@ class RateLimiter:
         self.times = times
         self.seconds = seconds
         self.history: Dict[str, List[float]] = defaultdict(list)
+        self._lock = threading.Lock()
 
     def _get_client_identifier(self, request: Request) -> str:
         # Check for forwarded headers if behind reverse proxy / load balancer
@@ -26,16 +28,26 @@ class RateLimiter:
         now = time.time()
         window_start = now - self.seconds
 
-        # Filter out timestamps older than current sliding window
-        self.history[client_ip] = [t for t in self.history[client_ip] if t > window_start]
+        with self._lock:
+            # Filter out timestamps older than current sliding window
+            self.history[client_ip] = [t for t in self.history[client_ip] if t > window_start]
 
-        if len(self.history[client_ip]) >= self.times:
-            retry_after = int(self.seconds - (now - self.history[client_ip][0])) + 1
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Rate limit exceeded: Max {self.times} requests per {self.seconds}s. Please retry in {retry_after}s.",
-                headers={"Retry-After": str(retry_after)}
-            )
+            # Bound memory usage by pruning stale client IP buckets
+            if len(self.history) > 1000:
+                stale_keys = [
+                    ip for ip, timestamps in self.history.items()
+                    if not timestamps or timestamps[-1] <= window_start
+                ]
+                for ip in stale_keys:
+                    self.history.pop(ip, None)
 
-        self.history[client_ip].append(now)
+            if len(self.history[client_ip]) >= self.times:
+                retry_after = int(self.seconds - (now - self.history[client_ip][0])) + 1
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Rate limit exceeded: Max {self.times} requests per {self.seconds}s. Please retry in {retry_after}s.",
+                    headers={"Retry-After": str(retry_after)}
+                )
+
+            self.history[client_ip].append(now)
         return True
