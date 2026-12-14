@@ -3,20 +3,23 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
 
-# PostgreSQL (Supabase) — no special connect_args needed
+# PostgreSQL (Supabase) — bounded connect timeout
 # SQLite fallback for local dev
-connect_args = {}
 if settings.DATABASE_URL.startswith("sqlite"):
-    connect_args = {"check_same_thread": False}
-
-engine = create_engine(
-    settings.DATABASE_URL,
-    connect_args=connect_args,
-    pool_pre_ping=True,       # Verify connections are alive before use
-    pool_size=5,              # Connection pool size
-    max_overflow=10,          # Extra connections beyond pool_size
-    pool_recycle=300,         # Recycle connections every 5 minutes
-)
+    engine = create_engine(
+        settings.DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        pool_pre_ping=True,
+    )
+else:
+    engine = create_engine(
+        settings.DATABASE_URL,
+        connect_args={"connect_timeout": 5},
+        pool_pre_ping=True,       # Verify connections are alive before use
+        pool_size=5,              # Connection pool size
+        max_overflow=10,          # Extra connections beyond pool_size
+        pool_recycle=300,         # Recycle connections every 5 minutes
+    )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
